@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Global Market Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #22263a;
+      --border: #2e3350;
+      --text: #e8eaf6;
+      --muted: #8b92b3;
+      --green: #00e676;
+      --green-dim: #1b4332;
+      --red: #ff5252;
+      --red-dim: #3b1010;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .logo { display: flex; align-items: center; gap: 12px; }
+    .logo svg { width: 32px; height: 32px; }
+    .logo h1 { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.3px; }
+    .header-right { display: flex; align-items: center; gap: 16px; }
+    #last-updated { font-size: 0.78rem; color: var(--muted); }
+    .refresh-btn {
+      display: flex; align-items: center; gap: 6px;
+      padding: 8px 16px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface2);
+      color: var(--text); font-size: 0.85rem; cursor: pointer;
+      transition: background 0.2s;
+    }
+    .refresh-btn:hover { background: var(--border); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Ticker tape ── */
+    .ticker-wrap {
+      overflow: hidden; background: var(--surface2);
+      border-bottom: 1px solid var(--border); padding: 8px 0;
+    }
+    .ticker-inner {
+      display: flex; gap: 40px; white-space: nowrap;
+      animation: scroll-left 40s linear infinite; width: max-content;
+    }
+    .ticker-wrap:hover .ticker-inner { animation-play-state: paused; }
+    @keyframes scroll-left { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+    .tick-item { font-size: 0.82rem; display: inline-flex; align-items: center; gap: 8px; }
+    .tick-name { color: var(--muted); font-weight: 500; }
+    .tick-price { font-weight: 600; }
+
+    /* ── Main ── */
+    main { padding: 32px; max-width: 1400px; margin: 0 auto; }
+
+
+    /* ── Region block ── */
+    .region-block { margin-bottom: 40px; }
+    .region-header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .region-dot { width: 10px; height: 10px; border-radius: 50%; }
+    .region-title { font-size: 1.05rem; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
+    .region-subtitle { font-size: 0.78rem; color: var(--muted); }
+    .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+
+    /* ── Index card ── */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px 22px 14px;
+      position: relative; overflow: hidden;
+      transition: transform 0.15s, border-color 0.15s;
+      cursor: default;
+    }
+    .card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0;
+      height: 3px; border-radius: var(--radius) var(--radius) 0 0;
+    }
+    .card:hover { transform: translateY(-2px); border-color: #3d4266; }
+    .card.up::before   { background: var(--green); }
+    .card.down::before { background: var(--red); }
+    .card-name { font-size: 0.78rem; color: var(--muted); font-weight: 500; letter-spacing: 0.3px; margin-bottom: 4px; }
+    .card-symbol { font-size: 0.68rem; color: var(--border); font-family: monospace; }
+    .card-price {
+      font-size: 1.55rem; font-weight: 700; line-height: 1.1;
+      margin: 10px 0 6px; letter-spacing: -0.5px;
+    }
+    .card-change { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 600; }
+    .card-change .pct { padding: 2px 7px; border-radius: 5px; font-size: 0.78rem; }
+    .card.up   .card-change { color: var(--green); }
+    .card.down .card-change { color: var(--red); }
+    .card.up   .card-change .pct { background: var(--green-dim); }
+    .card.down .card-change .pct { background: var(--red-dim); }
+    .card-error { color: var(--muted); font-size: 0.82rem; margin-top: 12px; }
+
+    /* ── Sparkline ── */
+    .sparkline-wrap { margin-top: 14px; height: 52px; position: relative; }
+
+    /* ── Card timestamp ── */
+    .card-ts {
+      margin-top: 10px;
+      font-size: 0.68rem;
+      color: var(--muted);
+      letter-spacing: 0.2px;
+    }
+
+    /* Skeleton */
+    .skeleton { animation: pulse 1.5s ease-in-out infinite; }
+    .skel-line { background: var(--surface2); border-radius: 4px; height: 14px; margin-bottom: 8px; }
+    .skel-line.large  { height: 30px; width: 60%; margin: 12px 0 10px; }
+    .skel-line.medium { width: 50%; }
+    .skel-line.small  { width: 30%; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    /* Footer */
+    footer { text-align: center; padding: 24px; color: var(--muted); font-size: 0.75rem; border-top: 1px solid var(--border); }
+    .refresh-ring {
+      display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+      background: #3aff7a; box-shadow: 0 0 6px #3aff7a;
+      animation: blink 2s ease-in-out infinite; margin-right: 4px;
+    }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="32" height="32" rx="8" fill="#1e2240"/>
+      <polyline points="4,22 10,14 16,18 22,8 28,12"
+        stroke="#4f8ef7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="28" cy="12" r="2" fill="#00e676"/>
+    </svg>
+    <h1>Global Market Dashboard</h1>
+  </div>
+  <div class="header-right">
+    <span id="last-updated">Fetching data…</span>
+    <button class="refresh-btn" id="refresh-btn" onclick="refreshAll()">
+      <svg id="refresh-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="23 4 23 10 17 10"/>
+        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+      </svg>
+      Refresh
+    </button>
+  </div>
+</header>
+
+<div class="ticker-wrap" id="ticker-wrap" style="display:none">
+  <div class="ticker-inner" id="ticker"></div>
+</div>
+
+<main id="main">
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin-bottom:40px">
+    <div class="card skeleton"><div class="skel-line small"></div><div class="skel-line large"></div><div class="skel-line medium"></div></div>
+    <div class="card skeleton"><div class="skel-line small"></div><div class="skel-line large"></div><div class="skel-line medium"></div></div>
+    <div class="card skeleton"><div class="skel-line small"></div><div class="skel-line large"></div><div class="skel-line medium"></div></div>
+    <div class="card skeleton"><div class="skel-line small"></div><div class="skel-line large"></div><div class="skel-line medium"></div></div>
+    <div class="card skeleton"><div class="skel-line small"></div><div class="skel-line large"></div><div class="skel-line medium"></div></div>
+    <div class="card skeleton"><div class="skel-line small"></div><div class="skel-line large"></div><div class="skel-line medium"></div></div>
+  </div>
+</main>
+
+<footer>
+  <span class="refresh-ring"></span>
+  Data sourced from Yahoo Finance · Auto-refreshes every 60 seconds · Prices may be delayed 15 min
+</footer>
+
+<script>
+const REGION_META = {
+  US:          { color: '#4f8ef7', label: 'United States', exchanges: 'NYSE · NASDAQ' },
+  KRX:         { color: '#ff6b6b', label: 'Korea Exchange', exchanges: 'KOSPI · KOSDAQ' },
+  India:       { color: '#ffa726', label: 'India', exchanges: 'NSE · BSE · NSE IFSC' },
+  Commodities: { color: '#e5c76b', label: 'Commodities', exchanges: 'COMEX · NYMEX' },
+  Bonds:       { color: '#a78bfa', label: 'Bonds & Debt', exchanges: 'US Yields · IN G-Sec ETF' },
+};
+
+
+let historyData = {};
+let marketsData = {};
+let sparklineCharts = {};
+
+function fmt(n) {
+  if (n == null) return '—';
+  return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+
+function tsToIST(ts) {
+  // ts: Unix timestamp in seconds
+  const d = new Date(ts * 1000);
+  return d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+    hour12: false,
+  }) + ' IST';
+}
+
+function slugify(s) { return s.replace(/[^a-zA-Z0-9]/g, '_'); }
+
+// ── Sparklines ──────────────────────────────────────────────────────────────
+
+function drawSparkline(symbol, points, isUp) {
+  const id = 'spark_' + slugify(symbol);
+  const canvas = document.getElementById(id);
+  if (!canvas || points.length < 2) return;
+
+  if (sparklineCharts[id]) { sparklineCharts[id].destroy(); }
+
+  const color = isUp ? '#00e676' : '#ff5252';
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  grad.addColorStop(0, isUp ? 'rgba(0,230,118,0.25)' : 'rgba(255,82,82,0.25)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+
+  sparklineCharts[id] = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: points.map(p => p.date),
+      datasets: [{
+        data: points.map(p => p.close),
+        borderColor: color,
+        borderWidth: 2,
+        backgroundColor: grad,
+        fill: true,
+        pointRadius: 0,
+        tension: 0.4,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => fmt(ctx.parsed.y),
+            title: items => items[0].label,
+          },
+          backgroundColor: '#1a1d27',
+          borderColor: '#2e3350',
+          borderWidth: 1,
+          titleColor: '#8b92b3',
+          bodyColor: '#e8eaf6',
+          padding: 8,
+        },
+      },
+      scales: {
+        x: { display: false },
+        y: { display: false },
+      },
+    }
+  });
+}
+
+function injectSparklines() {
+  for (const [region, indices] of Object.entries(marketsData.markets || {})) {
+    for (const idx of indices) {
+      const points = historyData[idx.symbol];
+      if (!points || points.length < 2) continue;
+      const isUp = (idx.data?.change ?? 0) >= 0;
+      drawSparkline(idx.symbol, points, isUp);
+    }
+  }
+}
+
+// ── Render ───────────────────────────────────────────────────────────────────
+
+function renderCard(item) {
+  const d = item.data;
+  const sym = slugify(item.symbol);
+  const unit = item.unit || '';
+  if (!d) {
+    return `<div class="card">
+      <div class="card-name">${item.name}</div>
+      <div class="card-symbol">${item.symbol}</div>
+      <div class="card-error">Data unavailable</div>
+    </div>`;
+  }
+  const dir   = d.change >= 0 ? 'up' : 'down';
+  const arrow = d.change >= 0 ? '▲' : '▼';
+  const sign  = d.change >= 0 ? '+' : '';
+  // For yields, show compact decimals; for prices, use locale formatting
+  const priceStr = unit === '%'
+    ? d.price.toFixed(2) + '%'
+    : fmt(d.price);
+  const changeStr = unit === '%'
+    ? sign + d.change.toFixed(2) + 'pp'   // percentage points
+    : sign + fmt(d.change);
+  // Sub-label: contract name for GIFT Nifty, or symbol for everything else
+  const subLabel = d.note || item.symbol;
+  const tsLine = d.market_time
+    ? `<div class="card-ts">As of ${tsToIST(d.market_time)}</div>`
+    : '';
+  return `<div class="card ${dir}">
+    <div class="card-name">${item.name}</div>
+    <div class="card-symbol">${subLabel}</div>
+    <div class="card-price">${priceStr}</div>
+    <div class="card-change">
+      <span>${arrow}</span>
+      <span class="abs">${changeStr}</span>
+      <span class="pct">${sign}${d.change_pct.toFixed(2)}%</span>
+    </div>
+    <div class="sparkline-wrap"><canvas id="spark_${sym}" height="52"></canvas></div>
+    ${tsLine}
+  </div>`;
+}
+
+function renderMarkets(data) {
+  marketsData = data;
+  sparklineCharts = {};
+
+  const main = document.getElementById('main');
+  let html = '';
+
+  for (const [region, indices] of Object.entries(data.markets)) {
+    const meta = REGION_META[region] || { color: '#aaa', label: region, exchanges: '' };
+    html += `<div class="region-block">
+      <div class="region-header">
+        <div class="region-dot" style="background:${meta.color}"></div>
+        <div>
+          <div class="region-title" style="color:${meta.color}">${meta.label}</div>
+          <div class="region-subtitle">${meta.exchanges}</div>
+        </div>
+      </div>
+      <div class="cards-grid">${indices.map(renderCard).join('')}</div>
+    </div>`;
+  }
+
+  main.innerHTML = html;
+  buildTicker(data.markets);
+  document.getElementById('last-updated').textContent = 'Updated ' + data.updated_at;
+
+  // If history already loaded, draw sparklines immediately
+  if (Object.keys(historyData).length > 0) {
+    injectSparklines();
+  }
+}
+
+function buildTicker(markets) {
+  const items = [];
+  for (const [, indices] of Object.entries(markets)) {
+    for (const idx of indices) {
+      if (!idx.data) continue;
+      const d = idx.data;
+      const color = d.change >= 0 ? '#00e676' : '#ff5252';
+      const arrow = d.change >= 0 ? '▲' : '▼';
+      items.push(`<span class="tick-item">
+        <span class="tick-name">${idx.name}</span>
+        <span class="tick-price" style="color:${color}">${arrow} ${fmt(d.price)}</span>
+        <span style="color:#3a3f5c">|</span>
+      </span>`);
+    }
+  }
+  document.getElementById('ticker').innerHTML = [...items, ...items].join('');
+  document.getElementById('ticker-wrap').style.display = 'block';
+}
+
+// ── Data loading ─────────────────────────────────────────────────────────────
+
+async function loadMarkets() {
+  const icon = document.getElementById('refresh-icon');
+  icon.style.animation = 'spin 0.9s linear infinite';
+  try {
+    const res = await fetch('/api/markets');
+    const data = await res.json();
+    renderMarkets(data);
+  } catch {
+    document.getElementById('last-updated').textContent = 'Error fetching data';
+  } finally {
+    icon.style.animation = '';
+  }
+}
+
+async function loadHistory() {
+  try {
+    const res = await fetch('/api/history');
+    historyData = await res.json();
+    injectSparklines();
+  } catch { /* silent */ }
+}
+
+async function refreshAll() {
+  const btn = document.getElementById('refresh-btn');
+  btn.disabled = true;
+  await Promise.all([loadMarkets(), loadHistory()]);
+  btn.disabled = false;
+}
+
+// Boot
+loadMarkets();
+loadHistory();
+setInterval(refreshAll, 60000);
+</script>
+</body>
+</html>
